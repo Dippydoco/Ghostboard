@@ -165,6 +165,21 @@
     const k = V.d * V.s; cx.setTransform(k, 0, 0, k, V.ox * V.d, V.oy * V.d);
     drawMap();
   }
+  /** The menu picture: a small party on the left faces a huge boss on the right. */
+  function poster(boss, party) {
+    const L = -V.ox / V.s, R = L + V.w / V.s, T = -V.oy / V.s, B = T + V.h / V.s, t = still ? 0 : now();
+    let g = cx.createLinearGradient(L, 0, 760, 0); g.addColorStop(0, 'rgba(10,8,28,.88)'); g.addColorStop(.45, 'rgba(10,8,28,.6)'); g.addColorStop(1, 'rgba(10,8,28,0)');
+    cx.fillStyle = g; cx.fillRect(L, T, 760 - L, B - T);
+    g = cx.createLinearGradient(0, 470, 0, B); g.addColorStop(0, 'rgba(10,8,28,0)'); g.addColorStop(1, 'rgba(10,8,28,.75)'); cx.fillStyle = g; cx.fillRect(L, 470, R - L, B - 470);
+    const big = (art, x, y, k, flip, w) => { shadow(x, y, w); sprite(cx, art, 'idle', loop(art, 'idle', 10, x), x, y, k, flip); };
+    big(boss, 985, 580, G.ART[boss].w > 150 ? 5 : 5.6, true, 150);
+    big(party[1], 634, 556, 3, false, 40); big(party[2], 738, 646, 3, false, 42); big(party[0], 548, 686, 3.2, false, 44);
+    for (let i = 0; i < 34; i++) {                             // drifting motes
+      const a = i * 137.5, x = L + (a * 7.3 + t * (6 + i % 5 * 3)) % (R - L), y = B - (a * 3.1 + t * (14 + i % 7 * 5)) % (B - T), z = 2 + i % 3 * 2;
+      cx.globalAlpha = .25 + .35 * Math.abs(Math.sin(t * .8 + i)); cx.fillStyle = i % 3 ? '#fff' : '#ffd23f'; cx.fillRect(x, y, z, z);
+    }
+    cx.globalAlpha = 1;
+  }
   /** An animated portrait on its own small canvas. */
   const faces = new Set();
   function face(c, art, w, h, k) {
@@ -178,6 +193,6 @@
       sprite(g, f.art, 'idle', loop(f.art, 'idle', 12), f.c.width / 2, f.c.height - 5, f.k);
     }
   }
-  Object.assign(V, { cx, cv, TW, TH, cell, bench, spot, toStage, frame, drawBoard, idle, Show, face, drawFaces, pic, whenReady, fit });
+  Object.assign(V, { cx, cv, TW, TH, cell, bench, spot, toStage, frame, drawBoard, idle, Show, face, drawFaces, poster, pic, whenReady, fit });
   G.View = V;
 })();

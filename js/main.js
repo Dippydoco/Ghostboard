@@ -27,14 +27,21 @@
   const T = G.TRAITS;
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-  /* ---------- a fight that plays behind the menu ---------- */
-  function demo() {
-    const a = G.starterGhost(newSeed(), 11), b = G.starterGhost(newSeed(), 11);
-    show = new V.Show(new G.Sim(a, b, newSeed())); V.map = Object.keys(G.MAPS)[Math.floor(Math.random() * 7)];
-  }
+  /* ---------- the player's level, kept in this browser ---------- */
+  const profile = () => { const p = store.get('profile') || {}; return { xp: Math.max(0, +p.xp || 0), runs: +p.runs || 0, wins: +p.wins || 0, hero: G.HEROES[p.hero] ? p.hero : 'banner' }; };
+
+  /* ---------- the scene behind the menu: your last hero and two others face a boss ---------- */
+  const SCENES = [
+    { map: 'crystals', boss: 'boss_chaosknight', with: ['f6_icedryad', 'f1_silverguardsquire'] },
+    { map: 'redrock', boss: 'boss_solfist', with: ['f2_flareslinger', 'f6_waterbear'] },
+    { map: 'frostring', boss: 'boss_borealjuggernaut', with: ['f1_ranged', 'f4_juggernaut'] }
+  ];
+  let scene = null;
+  function setScene() { scene = SCENES[Math.floor(Math.random() * SCENES.length)]; V.map = scene.map; show = null; }
   function go(to) {
     screen = to; info = null; aim = false; drag = null; hover = null;
-    if (to === 'menu') { s = null; demo(); }
+    if (to === 'menu') { s = null; setScene(); }
+    profileHero = profile().hero;
     if (to === 'shop') { V.map = s.mode === 'boss' ? G.BOSS_RUN_MAPS(s.round) : Object.keys(G.MAPS)[(s.seed + s.round) % 7]; show = null; saveRun(); }
     draw();
   }
@@ -46,14 +53,18 @@
     if (help) drawHelp(); if (toast) drawToast();
   }
   function drawMenu() {
-    const r = loadRun(), ghosts = G.savedGhosts().length;
-    const m = el(`<div id="menu"><h1>Ghostboard</h1><p class="sub">Build a team. Let it fight for you.</p>
-      <div class="corner">${location.hostname.endsWith('github.io') ? '<a class="btn" href="/" style="color:inherit;text-decoration:none">All games</a>' : ''}<button class="btn" data-act="help">How to play</button></div>
-      <div id="modes">${r ? `<button class="resume" data-act="resume"><h2>Continue ${r.mode === 'boss' ? 'Boss Run' : 'Ghost Run'}</h2>Round ${r.round} as ${G.HEROES[r.hero].name}</button>` : ''}
-        <button data-act="mode" data-v="boss"><h2>Boss Run</h2><p>Survive 15 rounds of monsters. A boss waits at rounds 5, 10 and 15.</p></button>
-        <button data-act="mode" data-v="ghost"><h2>Ghost Run</h2><p>Win 10 fights before you lose 5. You face saved teams${ghosts ? `, including ${plural(ghosts, 'run')} of your own` : '. Yours joins them when you finish'}.</p></button></div></div>`);
+    const r = loadRun(), p = profile(), l = G.Account.level(p.xp);
+    const item = (act, label, o = {}) => `<button class="item ${o.main ? 'main' : ''}" data-act="${act}" ${o.v ? `data-v="${o.v}"` : ''}><span>${label}</span></button>`;
+    const m = el(`<div id="menu">
+      <button id="me" data-act="me"><span class="frame"><canvas></canvas></span><span class="who"><b></b><span class="lv">Level ${l.n}</span><span class="bar"><i style="width:${l.xp / l.need * 100}%"></i></span></span></button>
+      <h1><svg viewBox="0 0 60 84" aria-hidden="true"><path fill="#f4ecd6" d="M30 0 60 10v44L30 84 0 54V10z"/><path fill="#1a1330" d="M30 17c-11 0-17 8-17 19v24l6-5 5 6 6-6 6 6 5-6 6 5V36c0-11-6-19-17-19z"/><path fill="#f4ecd6" d="m20 37 7 3-7 5zm20 0-7 3 7 5z"/></svg>Ghostboard</h1>
+      <nav>${r ? item('resume', `Continue<small>Round ${r.round}</small>`, { main: true }) : ''}${item('mode', 'Boss Run', { v: 'boss', main: !r })}${item('mode', 'Ghost Run', { v: 'ghost' })}${item('help', 'How to play')}${
+        location.hostname.endsWith('github.io') ? '<a class="item" href="/"><span>All games</span></a>' : ''}</nav></div>`);
+    m.querySelector('#me b').textContent = G.Account.name || 'Guest';
+    V.face(m.querySelector('#me canvas'), G.HEROES[p.hero].art, 72, 72, 1.25);
     ui.append(m);
   }
+  G.Account.onChange = () => { if (screen === 'menu') draw(); };
   function drawPick() {
     const p = el(`<div id="pick"><h2>Choose your hero</h2><div class="three">${offer.map(id => { const h = G.HEROES[id];
       return `<button data-act="hero" data-v="${id}"><canvas></canvas><h3>${h.name}</h3><small>${h.title}</small><b>${h.power}${h.cost ? `: ${h.cost} gold` : ''}</b><p>${h.text}</p></button>`; }).join('')}</div>
@@ -63,6 +74,7 @@
   }
   function drawHelp() {
     ui.append(el(`<div id="help"><h2>How to play</h2><ul>
+${s ? '' : '<li>Boss Run: survive 15 rounds, with a boss at 5, 10 and 15. Ghost Run: win 10 fights against saved teams before you lose 5.</li>'}
       <li>Buy units from the shop, then drag them onto the blue squares. Shields in front, archers and mages behind.</li>
       <li>Three of the same unit combine into a stronger one with an extra star.</li>
       <li>Two or four different units with the same trait switch on a team bonus. Tap a trait to read it.</li>
@@ -119,18 +131,20 @@
     const title = end ? (end === 'win' ? 'Run complete' : 'Run over') : r.won ? 'Victory' : r.draw ? 'Draw' : 'Defeat';
     const line = end ? (boss ? (end === 'win' ? `The Rift Knight has fallen. ${s.hp} health left.` : s.hp ? 'The Rift Knight still stands.' : `You reached round ${s.round}.`) : `${plural(s.wins, 'win')} in ${plural(s.round, 'fight')}. Your team is now a ghost.`)
       : r.won ? `Next round brings ${R.income(s.round + 1) + (s.hero === 'merchant' ? 1 : 0)} gold.` : r.lost ? `You lost ${boss ? r.lost + ' health' : 'a life'}.` : 'Nobody was hurt.';
-    ui.append(el(`<div id="banner" class="pane ${r.won ? 'win' : 'loss'}"><h2>${title}</h2><p>${line}</p><button class="btn go" data-act="${end ? 'finish' : 'next'}">${end ? 'Back to the menu' : 'Next round'}</button></div>`));
+    ui.append(el(`<div id="banner" class="pane ${r.won ? 'win' : 'loss'}"><h2>${title}</h2><p>${line} +${r.xp} XP</p><button class="btn go" data-act="${end ? 'finish' : 'next'}">${end ? 'Back to the menu' : 'Next round'}</button></div>`));
   }
 
   /* ---------- actions ---------- */
   const act = {
-    help() { help = !help; }, menu() { help = false; if (screen !== 'result') saveRun(); go('menu'); },
+    help() { help = !help; },
+    me() { const p = profile(), l = G.Account.level(p.xp); say(`${l.need - l.xp} XP to level ${l.n + 1}. ${plural(p.runs, 'run')}, ${p.wins} won.${G.Account.name ? '' : ' Sign in through Megamon to show your name.'}`); },
+    menu() { help = false; if (screen !== 'result') saveRun(); go('menu'); },
     quit() { help = false; keepGhost(); store.set('run', null); go('menu'); },
     map() { const k = Object.keys(G.MAPS); V.map = k[(k.indexOf(V.map) + 1) % k.length]; help = false; say(G.MAPS[V.map].name); },
     resume() { s = loadRun(); if (s) go('shop'); },
     mode(v) { mode = v; const h = Object.keys(G.HEROES); for (let i = h.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [h[i], h[j]] = [h[j], h[i]]; } offer = h.slice(0, 3); screen = 'pick'; },
     other() { offer = Object.keys(G.HEROES).filter(h => !offer.includes(h)); },
-    hero(v) { s = R.create(mode, v, newSeed()); s.teams = []; const first = !store.get('seen'); store.set('seen', 1); help = first; go('shop'); },
+    hero(v) { s = R.create(mode, v, newSeed()); s.teams = []; store.set('profile', { ...profile(), hero: v }); const first = !store.get('seen'); store.set('seen', 1); help = first; go('shop'); },
     up() { if (R.upgrade(s)) saveRun(); }, roll() { if (R.reroll(s)) { s.keep = false; saveRun(); } }, keep() { s.keep = !s.keep; saveRun(); },
     buy(v) { const r = R.buy(s, +v); if (!r) return say('Your bench is full'); if (r.merged) say(`${G.UNITS[r.merged.id].name} is now ${r.merged.star} stars`); saveRun(); },
     power() {
@@ -197,21 +211,28 @@
   V.cv.addEventListener('pointerup', drop); V.cv.addEventListener('pointercancel', drop);
 
   /* ---------- the clock ---------- */
-  let last = performance.now();
+  let last = performance.now(), profileHero = profile().hero;
+  function reward() {
+    const p = profile(), before = G.Account.level(p.xp).n; result.xp = G.Account.earned(result.won, s.foe.boss, s.done === 'win');
+    p.xp += result.xp; if (s.done) { p.runs++; if (s.done === 'win') p.wins++; }
+    store.set('profile', p); const now = G.Account.level(p.xp).n; if (now > before) say(`You reached level ${now}`);
+  }
   function frame(t) {
     const dt = Math.min(.1, (t - last) / 1000); last = t;
     V.frame();
     if (show) {
-      if (screen === 'fight' || screen === 'menu' || screen === 'pick') show.play(dt * (screen === 'fight' ? speed : 1));
+      if (screen === 'fight') show.play(dt * speed);
       else show.clock += dt * G.TPS;
-      const low = screen === 'menu' || screen === 'pick'; if (low) V.cx.translate(0, 42); V.drawBoard({}); show.draw(); if (low) V.cx.translate(0, -42);
+      V.drawBoard({}); show.draw();
       if (screen === 'fight' && show.end > 1) {
-        result = R.settle(s, show.sim.over, show.sim); if (s.done) keepGhost();
+        result = R.settle(s, show.sim.over, show.sim); if (s.done) keepGhost(); reward();
         // The result is saved straight away, so leaving here can't replay a lost fight.
         if (s.done) store.set('run', null); else { const nxt = JSON.parse(JSON.stringify(s)); R.nextRound(nxt); store.set('run', nxt); }
         screen = 'result'; draw();
-      } else if ((screen === 'menu' || screen === 'pick') && show.end > 2.5) demo();
-    } else if (s) {
+      }
+    } else if (!s) {
+      V.poster(scene.boss, [G.HEROES[profileHero].art, ...scene.with]);
+    } else {
       V.drawBoard({ bench: true, hover });
       const list = [...s.board.map(u => ({ u, p: V.cell(u.x, u.y) })), ...s.foe.team.units.map(u => ({ u, p: V.cell(8 - u.x, u.y), flip: true })),
         ...s.bench.map((u, i) => u && ({ u, p: V.bench(i) })).filter(Boolean)].sort((a, b) => a.p.y - b.p.y);
