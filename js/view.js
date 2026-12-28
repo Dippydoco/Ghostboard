@@ -2,7 +2,7 @@
 (() => {
   const W = 1280, H = 720, TW = 96, TH = 66, BX = 208, BY = 132, BENCH_Y = 510, BENCH_X = 304, BENCH_W = 84;
   const cv = document.getElementById('view'), cx = cv.getContext('2d'), ui = document.getElementById('ui');
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const V = { s: 1, ox: 0, oy: 0, map: 'ringstone' };
 
   /* ---------- pictures load when first needed ---------- */
@@ -150,7 +150,7 @@
       });
       this.text = this.text.filter(e => C - e.t < 16);
       cx.textAlign = 'center'; cx.lineWidth = 5; cx.strokeStyle = '#0b1226'; cx.lineJoin = 'round';
-      for (const e of this.text) {
+      if (V.numbers !== false) for (const e of this.text) {
         const p = cell(e.x, e.y), y = p.y - 34 - (C - e.t) * 2; cx.globalAlpha = Math.min(1, (16 - (C - e.t)) / 6);
         cx.font = `${e.big ? 30 : 22}px m6x11, sans-serif`; cx.strokeText(e.s, p.x, y); cx.fillStyle = e.c; cx.fillText(e.s, p.x, y);
       }
@@ -174,25 +174,27 @@
     const big = (art, x, y, k, flip, w) => { shadow(x, y, w); sprite(cx, art, 'idle', loop(art, 'idle', 10, x), x, y, k, flip); };
     big(boss, 985, 580, G.ART[boss].w > 150 ? 5 : 5.6, true, 150);
     big(party[1], 634, 556, 3, false, 40); big(party[2], 738, 646, 3, false, 42); big(party[0], 548, 686, 3.2, false, 44);
-    for (let i = 0; i < 34; i++) {                             // drifting motes
+    for (let i = 0; i < 12; i++) {                             // a few drifting sparks
       const a = i * 137.5, x = L + (a * 7.3 + t * (6 + i % 5 * 3)) % (R - L), y = B - (a * 3.1 + t * (14 + i % 7 * 5)) % (B - T), z = 2 + i % 3 * 2;
-      cx.globalAlpha = .25 + .35 * Math.abs(Math.sin(t * .8 + i)); cx.fillStyle = i % 3 ? '#fff' : '#ffd23f'; cx.fillRect(x, y, z, z);
+      cx.globalAlpha = .25 + .35 * Math.abs(Math.sin(t * .8 + i)); cx.fillStyle = '#ffd98a'; cx.fillRect(x, y, z, z);
     }
     cx.globalAlpha = 1;
   }
   /** An animated portrait on its own small canvas. */
   const faces = new Set();
-  function face(c, art, w, h, k) {
+  function face(c, art, w, h, k, attacks) {
     c.width = w; c.height = h; c.style.width = w + 'px'; c.style.height = h + 'px';
-    faces.add({ c, art, k }); return c;
+    faces.add({ c, art, k, attacks, from: now() }); return c;
   }
   function drawFaces() {
     for (const f of faces) {
       if (!f.c.isConnected) { if (f.seen) faces.delete(f); continue; } f.seen = true;
       const g = f.c.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, f.c.width, f.c.height);
-      sprite(g, f.art, 'idle', loop(f.art, 'idle', 12), f.c.width / 2, f.c.height - 5, f.k);
+      const n = G.ART[f.art].a.atk[1], i = Math.floor(((now() - f.from) % 4 - 1.2) * 14);   // some show their attack every 4 seconds
+      if (f.attacks && !still && i >= 0 && i < n) sprite(g, f.art, 'atk', i, f.c.width / 2, f.c.height - 5, f.k);
+      else sprite(g, f.art, 'idle', loop(f.art, 'idle', 12), f.c.width / 2, f.c.height - 5, f.k);
     }
   }
-  Object.assign(V, { cx, cv, TW, TH, cell, bench, spot, toStage, frame, drawBoard, idle, Show, face, drawFaces, poster, pic, whenReady, fit });
+  Object.assign(V, { cx, cv, TW, TH, cell, bench, spot, toStage, frame, drawBoard, idle, Show, face, drawFaces, poster, pic, whenReady, fit, motion: on => { still = !on; }, calm: () => still });
   G.View = V;
 })();

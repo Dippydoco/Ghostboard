@@ -2,8 +2,8 @@
 
 A small autobattler for friends. Pick a hero, buy units, place them, and they fight by themselves.
 
-- **Boss Run:** 15 rounds of monsters, with bosses at 5, 10 and 15.
-- **Ghost Run:** win 10 fights before losing 5, against saved teams, including your own earlier runs.
+Play is a 15-round run against monsters, with bosses at 5, 10 and 15. An older mode against saved ghost teams is
+still in the code but no longer on the menu.
 
 Plain HTML, CSS and JavaScript with no build step. Open `index.html` to play, or serve the folder.
 "Ghostboard" is a working title: to change it, edit `index.html`, `drawMenu` in `js/main.js` and this file.
@@ -13,7 +13,8 @@ Plain HTML, CSS and JavaScript with no build step. Open `index.html` to play, or
 | `js/data/units.js` | Units, traits, heroes, bosses, waves, arenas. Change numbers here. |
 | `js/data/art.js` | Where each frame sits on each sprite sheet |
 | `js/data/changelog.js` | What's new. The Game Hub reads it. |
-| `js/account.js` | Reads the shared sign-in, and works out the player's level (kept in the browser) |
+| `js/account.js` | The shared sign-in, the player's level, and saving it to the account |
+| `js/book.js` | The compendium. It fills itself from `units.js`. |
 | `js/sim.js` | The fight. Same teams and seed always give the same fight. |
 | `js/run.js` | Gold, shop, merging, hero powers, opponents, and the bot |
 | `js/view.js` | Drawing |
@@ -36,6 +37,26 @@ Add this to the list in `js/games.js` of the Dippydoco.github.io repo:
     changelog: '/Ghostboard/js/data/changelog.js'
   }
 ```
+
+## Saving levels to the account
+
+Levels go in the shared Firebase project `megamon-2164e`, in the Firestore collection `gb_players`. That project's rules
+live in the Megamon repo (`firestore.rules`) and need this block, just above the final `match /{document=**}`:
+
+```
+    match /gb_players/{uid} {
+      allow read, delete: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['xp', 'runs', 'wins', 'hero', 'at'])
+        && request.resource.data.xp is int && request.resource.data.xp >= 0
+        && request.resource.data.runs is int && request.resource.data.runs >= 0
+        && request.resource.data.wins is int && request.resource.data.wins >= 0
+        && request.resource.data.hero is string && request.resource.data.hero.size() <= 16
+        && request.resource.data.at == request.time;
+    }
+```
+
+Until the rule is published, levels stay in the browser and are added to the account later.
 
 ## Credits
 
